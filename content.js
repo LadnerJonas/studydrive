@@ -13,9 +13,17 @@
   }
 
   let fileName = 'document.pdf';
-  const nameMatch = /"filename":"([^"]+)"/.exec(scriptContent);
+  const nameMatch = /"filename":"((?:[^"\\]|\\.)*)"/.exec(scriptContent);
   if (nameMatch) {
-    fileName = nameMatch[1].replace(/\\\//g, '/');
+    // The match is still JSON-escaped source text (e.g. "Buchführung" contains
+    // a literal backslash, not "ü") — decode it as a JSON string so accented/special
+    // characters come through correctly instead of leaving stray backslashes that
+    // chrome.downloads.download() rejects with "Invalid filename".
+    try {
+      fileName = JSON.parse('"' + nameMatch[1] + '"');
+    } catch (e) {
+      fileName = nameMatch[1].replace(/\\\//g, '/');
+    }
     if (!fileName.endsWith('.pdf')) {
       fileName = fileName.replace(/\.[^.]+$/, '') + '.pdf';
     }
@@ -86,8 +94,8 @@
 
       try {
         const resp = await sendInChunks(detail.base64, fileName);
-        console.log('[SD] Background response:', resp);
-        btn.textContent = resp && resp.success ? '✓ Downloaded' : '✗ Failed';
+        console.log('[SD] Background response:', JSON.stringify(resp));
+        btn.textContent = resp && resp.success ? '✓ Downloaded' : ('✗ ' + (resp?.error || 'Failed'));
       } catch (err) {
         console.error('[SD] Download error:', err);
         btn.textContent = '✗ Failed';
